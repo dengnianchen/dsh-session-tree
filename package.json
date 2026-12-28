@@ -1,6 +1,6 @@
 {
   "name": "@dyapple/dsh-session-tree",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "会话管理：主面板按工作区、归档状态与时间筛选会话，以树状展示会话和其子代理/侧会话，支持单项与批量归档、还原、永久删除（子代理也可单独删除）；左侧会话“…”菜单新增删除入口，并隐藏已无真实会话的子代理幽灵条目。",
   "type": "module",
   "main": "index.js",

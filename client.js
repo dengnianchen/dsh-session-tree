@@ -80,6 +80,7 @@ window.__ModuleLoader__.load({
       badgeRunning: '运行中',
       badgeBlank: '未开始',
       archiveDisabledInherited: '随父会话归档，请还原父会话',
+      includedWithParent: '随主会话一并操作',
       deleteConfirmTitle: '删除会话',
       confirmDeleteSingle: '确定永久删除会话「{title}」？',
       confirmDeleteSingleChildren: '确定永久删除会话「{title}」？将连同 {descendants} 个子代理/侧会话一起删除，共 {total} 个。',
@@ -173,6 +174,7 @@ window.__ModuleLoader__.load({
       badgeRunning: 'Running',
       badgeBlank: 'Blank',
       archiveDisabledInherited: 'Archived with the parent; restore the parent first',
+      includedWithParent: 'Included with the parent session',
       deleteConfirmTitle: 'Delete session',
       confirmDeleteSingle: 'Permanently delete “{title}”?',
       confirmDeleteSingleChildren: 'Permanently delete “{title}” together with {descendants} subagent/side child session(s), {total} in total?',
@@ -840,9 +842,11 @@ window.__ModuleLoader__.load({
       node,
       depth,
       t,
+      visibleChildren,
       collapsed,
       onToggleCollapse,
       selected,
+      ancestorSelected,
       onToggleSelect,
       workspaceTitleById,
       workspacePathById,
@@ -853,9 +857,11 @@ window.__ModuleLoader__.load({
       onRestore,
       onDelete,
     }) {
-      const hasChildren = node.children.length > 0
+      const children = visibleChildren.get(node.id) ?? []
+      const hasChildren = children.length > 0
       const expanded = hasChildren && !collapsed.has(node.id)
       const selectedNow = selected.has(node.id)
+      const includedByAncestor = ancestorSelected === true
       const title = node.title || t('untitled')
       const canOpenNow = canOpen && !node.effectiveArchived && node.origin !== 'subagent'
       const inheritedOnly = node.effectiveArchived && !node.archived
@@ -879,7 +885,11 @@ window.__ModuleLoader__.load({
           h('input', {
             type: 'checkbox',
             checked: selectedNow,
-            'aria-label': `${t('selectAll')}: ${title}`,
+            disabled: includedByAncestor,
+            title: includedByAncestor ? t('includedWithParent') : undefined,
+            'aria-label': includedByAncestor
+              ? `${title} — ${t('includedWithParent')}`
+              : `${t('selectAll')}: ${title}`,
             onChange: () => onToggleSelect(node.id),
           })),
         h('div', { className: 'st-cell st-cell-session', role: 'cell' },
@@ -962,14 +972,16 @@ window.__ModuleLoader__.load({
             onClick: () => { if (!deleteDisabled) onDelete(node) },
           }, t('delete')))),
         expanded
-          ? node.children.map(child => h(TreeNode, {
+          ? children.map(child => h(TreeNode, {
             key: child.id,
             node: child,
             depth: depth + 1,
             t,
+            visibleChildren,
             collapsed,
             onToggleCollapse,
             selected,
+            ancestorSelected: selectedNow || includedByAncestor,
             onToggleSelect,
             workspaceTitleById,
             workspacePathById,
@@ -1014,7 +1026,7 @@ window.__ModuleLoader__.load({
         to: '',
       })
       const [collapsed, setCollapsed] = React.useState(() => new Set())
-      const [selected, setSelected] = React.useState(() => new Set())
+      const [explicitSelected, setExplicitSelected] = React.useState(() => new Set())
       const [busy, setBusy] = React.useState('')
       const [notice, setNotice] = React.useState(null)
       const mountedRef = React.useRef(true)
@@ -1080,7 +1092,7 @@ window.__ModuleLoader__.load({
       const matchedSet = React.useMemo(() => new Set(matchedIds), [matchedIds])
 
       React.useEffect(() => {
-        setSelected(previous => {
+        setExplicitSelected(previous => {
           let changed = false
           const next = new Set()
           for (const id of previous) {
@@ -1091,7 +1103,17 @@ window.__ModuleLoader__.load({
         })
       }, [matchedSet])
 
-      const selectedIds = React.useMemo(() => [...selected], [selected])
+      const effectiveSelected = React.useMemo(() => {
+        const next = new Set()
+        const visit = (id) => {
+          if (next.has(id)) return
+          next.add(id)
+          for (const child of tree.visibleChildren.get(id) ?? []) visit(child.id)
+        }
+        for (const id of explicitSelected) visit(id)
+        return next
+      }, [explicitSelected, tree.visibleChildren])
+      const selectedIds = React.useMemo(() => [...effectiveSelected], [effectiveSelected])
       const selectedNodes = React.useMemo(
         () => selectedIds.map(id => model.byId.get(id)).filter(Boolean),
         [selectedIds, model],
@@ -1107,7 +1129,7 @@ window.__ModuleLoader__.load({
         [model, selectedIds],
       )
 
-      const selectedVisibleCount = matchedIds.reduce((count, id) => count + (selected.has(id) ? 1 : 0), 0)
+      const selectedVisibleCount = matchedIds.reduce((count, id) => count + (effectiveSelected.has(id) ? 1 : 0), 0)
       const allMatchedSelected = matchedIds.length > 0 && selectedVisibleCount === matchedIds.length
       const someMatchedSelected = selectedVisibleCount > 0 && !allMatchedSelected
       React.useEffect(() => {
@@ -1206,24 +1228,29 @@ window.__ModuleLoader__.load({
       }
 
       const toggleSelect = (id) => {
-        setSelected(previous => {
+        const willSelect = !effectiveSelected.has(id)
+        setExplicitSelected(previous => {
           const next = new Set(previous)
-          if (next.has(id)) next.delete(id)
-          else next.add(id)
+          if (willSelect) next.add(id)
+          else next.delete(id)
           return next
         })
+        if (willSelect && (tree.visibleChildren.get(id)?.length ?? 0) > 0) {
+          setCollapsed(current => {
+            if (!current.has(id)) return current
+            const expanded = new Set(current)
+            expanded.delete(id)
+            return expanded
+          })
+        }
       }
 
       const toggleSelectAll = () => {
-        setSelected(previous => {
-          const next = new Set(previous)
-          if (allMatchedSelected) {
-            for (const id of matchedIds) next.delete(id)
-          } else {
-            for (const id of matchedIds) next.add(id)
-          }
-          return next
-        })
+        if (allMatchedSelected) {
+          setExplicitSelected(new Set())
+          return
+        }
+        setExplicitSelected(new Set(tree.roots.map(node => node.id)))
       }
 
       const toggleCollapse = (id) => {
@@ -1238,8 +1265,8 @@ window.__ModuleLoader__.load({
       const expandAll = () => setCollapsed(new Set())
       const collapseAll = () => {
         const next = new Set()
-        for (const node of model.nodes) {
-          if (node.children.length > 0 && matchedSet.has(node.id)) next.add(node.id)
+        for (const [id, children] of tree.visibleChildren) {
+          if (children.length > 0 && matchedSet.has(id)) next.add(id)
         }
         setCollapsed(next)
       }
@@ -1254,8 +1281,8 @@ window.__ModuleLoader__.load({
         [model],
       )
       const hasAnyChildren = React.useMemo(
-        () => matchedIds.some(id => (model.byId.get(id)?.children.length ?? 0) > 0),
-        [matchedIds, model],
+        () => tree.visibleChildren.size > 0,
+        [tree.visibleChildren],
       )
 
       const total = data?.sessions?.length ?? 0
@@ -1373,14 +1400,14 @@ window.__ModuleLoader__.load({
               }),
               h('span', null, t('selectAll'))),
             h('span', { className: 'st-bulk-count', 'aria-live': 'polite' },
-              t('selectedCount', { n: selected.size })),
+              t('selectedCount', { n: effectiveSelected.size })),
             h('div', { className: 'st-bulk-actions' },
-              selected.size > 0
+              effectiveSelected.size > 0
                 ? h('button', {
                   type: 'button',
                   className: 'st-link-btn',
                   disabled: headerBusy,
-                  onClick: () => setSelected(new Set()),
+                  onClick: () => setExplicitSelected(new Set()),
                 }, t('clearSelection'))
                 : null,
               h('button', {
@@ -1455,9 +1482,11 @@ window.__ModuleLoader__.load({
                     node,
                     depth: 0,
                     t,
+                    visibleChildren: tree.visibleChildren,
                     collapsed,
                     onToggleCollapse: toggleCollapse,
-                    selected,
+                    selected: effectiveSelected,
+                    ancestorSelected: false,
                     onToggleSelect: toggleSelect,
                     workspaceTitleById,
                     workspacePathById,
@@ -1517,6 +1546,7 @@ window.__ModuleLoader__.load({
 .st-bulk-select{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--dsw-alias-label-primary);cursor:pointer;user-select:none}
 .st-bulk-select input,.st-row input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:var(--dsw-alias-brand-primary,#4f9bd6);cursor:pointer}
 .st-bulk-select input:disabled{cursor:not-allowed}
+.st-row input[type=checkbox]:disabled{cursor:not-allowed;opacity:.68}
 .st-bulk-count{font-size:12px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .st-bulk-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
 .st-busy{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);white-space:nowrap}

@@ -312,6 +312,91 @@ function isOwnershipConflict(error) {
   return error?.name === 'SessionAlreadyOwnedError' || error?.code === 'SESSION_ALREADY_OWNED'
 }
 
+function namedError(name, message, cause) {
+  const error = new Error(message, cause === undefined ? undefined : { cause })
+  error.name = name
+  return error
+}
+
+/**
+ * Delete a subagent subtree directly, since DSH 0.4's registry refuses a
+ * subagent root while its parent still exists.
+ *
+ * The deletion still uses DSH's public persistence deletion reservations and
+ * the registry's own forget/announce machinery when available; nothing is
+ * removed by hand from disk. Live Agents and Sessions are released first for
+ * the same reason as the native-delete fallback.
+ * @param {object} ctx - Host plugin context.
+ * @param {object} registry - workspace registry service.
+ * @param {string} rootId - subagent session id to delete with its descendants.
+ * @returns {Promise<string[]>} deleted session ids, including descendants.
+ */
+async function deleteSubagentDirect(ctx, registry, rootId) {
+  const persistence = ctx.get('sessionPersistence')
+  if (persistence === undefined || typeof persistence.reserveDeletion !== 'function'
+    || (typeof persistence.capabilities === 'function' && persistence.capabilities().delete !== true)) {
+    throw namedError('WorkspaceSessionDeleteUnsupportedError', `cannot delete subagent session '${rootId}': the session persistence backend does not support deletion`)
+  }
+  if (typeof registry.forgetDeletedSessions !== 'function') {
+    throw namedError('SubagentDeleteUnsupportedError', `cannot delete subagent session '${rootId}': this DSH version does not expose registry cleanup for direct subagent deletion`)
+  }
+  const headers = await sessionHeaders(ctx)
+  const { childrenOf } = parentEdges(headers)
+  const ids = deletionClosure(rootId, childrenOf)
+  const sessions = ctx.get('sessions')
+  const liveSessions = new Set(ids.filter(id => sessions?.get?.(id) !== undefined))
+
+  if (typeof ctx.parallel === 'function') {
+    try {
+      await ctx.parallel('workspace/session-stop', { sessionIds: ids })
+    } catch (error) {
+      ctx.logger?.warn?.(`session-tree: stopping subagent deletion set "${rootId}" failed: ${String(error)}`)
+    }
+  }
+  await releaseLiveSessions(ctx, rootId)
+
+  const reservations = []
+  try {
+    for (const id of ids) {
+      reservations.push({ id, reservation: await persistence.reserveDeletion(id) })
+    }
+    for (const item of [...reservations].reverse()) {
+      await item.reservation.delete()
+    }
+  } finally {
+    for (const item of reservations) {
+      try {
+        await item.reservation.release()
+      } catch (error) {
+        ctx.logger?.warn?.(`session-tree: releasing deletion reservation for "${item.id}" failed: ${String(error)}`)
+      }
+    }
+  }
+
+  const forgotten = await registry.forgetDeletedSessions(ids)
+  const gone = (forgotten?.gone ?? []).map(String)
+  const remaining = (forgotten?.remaining ?? []).map(String)
+  if (gone.length > 0) {
+    if (typeof ctx.parallel === 'function') {
+      ctx.parallel('workspace/session-deleted', { sessionIds: gone }).catch((error) => {
+        ctx.logger?.warn?.(`session-tree: announcing deletion of subagent session(s) failed: ${String(error)}`)
+      })
+    }
+    for (const id of gone) {
+      // Live Session detach already emitted api-session/removed through the
+      // session controller; cold deletions need the removal notification.
+      if (liveSessions.has(id)) continue
+      try { ctx.emit?.('api-session/removed', id) } catch (error) {
+        ctx.logger?.warn?.(`session-tree: announcing cold deletion of "${id}" failed: ${String(error)}`)
+      }
+    }
+  }
+  if (remaining.length > 0) {
+    throw namedError('WorkspaceSessionDeleteFailedError', `deleting subagent session '${rootId}' failed; session(s) ${remaining.join(', ')} still exist`)
+  }
+  return ids
+}
+
 async function deleteWithLiveRelease(ctx, registry, rootId) {
   try {
     return await registry.deleteSession(rootId)
@@ -343,6 +428,7 @@ async function deleteSessions(ctx, ids) {
   const registry = ctx.workspaceRegistry
   const headers = await sessionHeaders(ctx)
   const { parentOf } = parentEdges(headers)
+  const headersById = new Map(headers.map(header => [String(header.id), header]))
   const selected = new Set(ids)
 
   const topSelectedAncestor = (id) => {
@@ -362,7 +448,15 @@ async function deleteSessions(ctx, ids) {
   for (const id of ids) {
     if (topSelectedAncestor(id) !== undefined) continue
     try {
-      const gone = (await deleteWithLiveRelease(ctx, registry, id)).map(String)
+      const header = headersById.get(id)
+      const parentId = header?.origin === 'subagent' && header.parentSession !== undefined
+        ? String(header.parentSession)
+        : undefined
+      const parentKnown = parentId !== undefined
+        && (headersById.has(parentId) || ctx.get('sessions')?.get?.(parentId) !== undefined)
+      const gone = (header?.origin === 'subagent' && parentKnown
+        ? await deleteSubagentDirect(ctx, registry, id)
+        : await deleteWithLiveRelease(ctx, registry, id)).map(String)
       outcomes.set(id, { ok: true, deletedIds: gone })
       for (const deletedId of gone) deletedBy.set(deletedId, id)
     } catch (error) {

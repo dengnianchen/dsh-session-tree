@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session manager",
-    "description": "Filter all sessions by workspace, archive state and time; view each session with its subagent and side-conversation children as a tree; archive, restore or permanently delete one or many sessions. Session “…” menus also get a delete action.",
+    "description": "Filter all sessions by workspace, archive state and time; view each session with its subagent and side-conversation children as a tree; archive, restore or permanently delete one or many sessions, including a subagent on its own. Session “…” menus also get a delete action, and catalog entries whose Session no longer exists are hidden.",
     "detail": "docs/DETAIL.md"
   }
 }

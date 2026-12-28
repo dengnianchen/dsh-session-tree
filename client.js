@@ -79,7 +79,6 @@ window.__ModuleLoader__.load({
       badgeSide: '侧会话',
       badgeRunning: '运行中',
       badgeBlank: '未开始',
-      deleteDisabledSubagent: '子代理需随主会话一起删除',
       archiveDisabledInherited: '随父会话归档，请还原父会话',
       deleteConfirmTitle: '删除会话',
       confirmDeleteSingle: '确定永久删除会话「{title}」？',
@@ -100,7 +99,8 @@ window.__ModuleLoader__.load({
       noticePartial: '完成 {ok} 项，失败 {failed} 项',
       noticeActionFailed: '操作失败：{message}',
       resultReasonActive: '会话有运行中的任务，无法归档。请先停止任务或等待其完成。',
-      resultReasonSubagent: '子代理会话只能随主会话一起删除。',
+      resultReasonSubagent: '子代理会话删除失败，请刷新后重试。',
+      resultReasonSubagentUnsupported: '当前 DSH 版本不支持单独删除子代理会话。',
       resultReasonUnsupported: '当前会话存储后端不支持永久删除。',
       resultReasonReleaseTimeout: '会话释放超时，删除未完成；稍后可重试。',
       resultReasonDeleteFailed: '删除未完成，部分会话仍存在，可重试。',
@@ -172,7 +172,6 @@ window.__ModuleLoader__.load({
       badgeSide: 'Side chat',
       badgeRunning: 'Running',
       badgeBlank: 'Blank',
-      deleteDisabledSubagent: 'Subagents are deleted with their parent session',
       archiveDisabledInherited: 'Archived with the parent; restore the parent first',
       deleteConfirmTitle: 'Delete session',
       confirmDeleteSingle: 'Permanently delete “{title}”?',
@@ -193,7 +192,8 @@ window.__ModuleLoader__.load({
       noticePartial: 'Completed {ok}, failed {failed}',
       noticeActionFailed: 'Action failed: {message}',
       resultReasonActive: 'The session has running work and cannot be archived. Stop it or wait for it to finish.',
-      resultReasonSubagent: 'Subagent sessions can only be deleted together with their parent session.',
+      resultReasonSubagent: 'The subagent session could not be deleted; refresh and try again.',
+      resultReasonSubagentUnsupported: 'This DSH version does not support deleting a subagent session on its own.',
       resultReasonUnsupported: 'The current session storage backend does not support permanent deletion.',
       resultReasonReleaseTimeout: 'Releasing the session timed out; nothing was deleted. Try again later.',
       resultReasonDeleteFailed: 'Deletion did not finish; some sessions still exist.',
@@ -284,6 +284,7 @@ window.__ModuleLoader__.load({
       WorkspaceSessionDeleteFailedError: 'resultReasonDeleteFailed',
       WorkspaceUnknownSessionError: 'resultReasonUnknown',
       'not-deleted': 'resultReasonNotDeleted',
+      SubagentDeleteUnsupportedError: 'resultReasonSubagentUnsupported',
       SessionAlreadyOwnedError: 'resultReasonLocked',
     }
 
@@ -316,6 +317,39 @@ window.__ModuleLoader__.load({
         }
       }
       return ids
+    }
+
+    /**
+     * DSH synthesizes a byId row with updatedAt: 0 for each local catalog child
+     * whose Session summary is absent on the server. Those are deleted children
+     * still referenced by the parent's durable subagent/catalog event. Hide
+     * them from client lists; external catalog entries never own a Session and
+     * stay visible.
+     */
+    function filterMissingLocalSubagents(snapshot) {
+      if (snapshot === null || typeof snapshot !== 'object') return snapshot
+      const byId = snapshot.byId
+      const projections = snapshot.projectionsBySession
+      if (byId === null || typeof byId !== 'object' || projections === null || typeof projections !== 'object') return snapshot
+      let nextProjections = null
+      for (const [parentId, projection] of Object.entries(projections)) {
+        const catalog = projection?.values?.subagentCatalog
+        if (!Array.isArray(catalog)) continue
+        const kept = catalog.filter((entry) => {
+          const id = entry?.id
+          if (typeof id !== 'string') return true
+          if (entry.mode === 'external') return true
+          const summary = byId[id]
+          return summary !== undefined && summary !== null && Number(summary.updatedAt) > 0
+        })
+        if (kept.length === catalog.length) continue
+        if (nextProjections === null) nextProjections = { ...projections }
+        nextProjections[parentId] = {
+          ...projection,
+          values: { ...projection.values, subagentCatalog: kept },
+        }
+      }
+      return nextProjections === null ? snapshot : { ...snapshot, projectionsBySession: nextProjections }
     }
 
     function formatDate(ms) {
@@ -469,10 +503,6 @@ window.__ModuleLoader__.load({
       return count
     }
 
-    function isSubagentWithParent(node) {
-      return node.origin === 'subagent' && node.parentId !== null
-    }
-
     function buildDeletePlan(model, selectedIds) {
       const selected = new Set(selectedIds)
       const topSelectedAncestor = (id) => {
@@ -491,7 +521,6 @@ window.__ModuleLoader__.load({
         const node = model.byId.get(id)
         if (node === undefined) continue
         if (topSelectedAncestor(id) !== null) continue
-        if (isSubagentWithParent(node)) continue
         rootIds.push(id)
       }
       const deletionSet = new Set()
@@ -830,7 +859,7 @@ window.__ModuleLoader__.load({
       const title = node.title || t('untitled')
       const canOpenNow = canOpen && !node.effectiveArchived && node.origin !== 'subagent'
       const inheritedOnly = node.effectiveArchived && !node.archived
-      const deleteDisabled = isSubagentWithParent(node) || busy.length > 0
+      const deleteDisabled = busy.length > 0
       const workspaceTitle = node.effectiveWorkspaceId === null
         ? t('ungrouped')
         : (workspaceTitleById.get(node.effectiveWorkspaceId) ?? node.effectiveWorkspaceId)
@@ -930,7 +959,6 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'st-mini st-mini-danger',
             disabled: deleteDisabled,
-            title: isSubagentWithParent(node) ? t('deleteDisabledSubagent') : undefined,
             onClick: () => { if (!deleteDisabled) onDelete(node) },
           }, t('delete')))),
         expanded
@@ -1164,7 +1192,6 @@ window.__ModuleLoader__.load({
       }, [handleDeleteFinished, openConfirm, t])
 
       const requestDeleteForNode = React.useCallback((node) => {
-        if (isSubagentWithParent(node)) return
         const descendants = countDescendants(node)
         requestDeleteForPlan({
           rootIds: [node.id],
@@ -1372,9 +1399,6 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'st-btn st-btn-small st-btn-danger',
                 disabled: headerBusy || deletePlan.rootIds.length === 0,
-                title: deletePlan.rootIds.length === 0 && selectedNodes.some(isSubagentWithParent)
-                  ? t('deleteDisabledSubagent')
-                  : undefined,
                 onClick: () => requestDeleteForPlan(deletePlan),
               }, t('deleteN', { n: deletePlan.totalCount }))),
             headerBusy
@@ -1583,6 +1607,26 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'session-tree: dictionaries')
         const t = ctx.locale.bind(NS)
         const store = createStore({ nonce: 0, confirm: null })
+        ctx.inject(['sessions'], (scope) => {
+          scope.effect(() => {
+            const sessionStore = scope.sessions?.list
+            if (!sessionStore || typeof sessionStore.getSnapshot !== 'function') return undefined
+            const original = sessionStore.getSnapshot
+            let lastSource
+            let lastFiltered
+            const wrapped = function () {
+              const snapshot = original.call(this)
+              if (snapshot === lastSource) return lastFiltered
+              lastSource = snapshot
+              lastFiltered = filterMissingLocalSubagents(snapshot)
+              return lastFiltered
+            }
+            sessionStore.getSnapshot = wrapped
+            return () => {
+              if (sessionStore.getSnapshot === wrapped) sessionStore.getSnapshot = original
+            }
+          }, 'session-tree: hide missing local subagents')
+        })
         const resolveUiWorkspace = () => {
           try { return ctx.get('uiWorkspace') } catch { return undefined }
         }
@@ -1606,6 +1650,15 @@ window.__ModuleLoader__.load({
         const clearDeletedCurrent = (result) => {
           const deleted = deletedIdsFrom(result)
           const uiWorkspace = resolveUiWorkspace()
+          try {
+            const sessions = ctx.get('sessions')
+            const pending = sessions?.refresh?.()
+            if (pending && typeof pending.catch === 'function') {
+              pending.catch((error) => { console.warn('session-tree: refreshing sessions after delete failed', error) })
+            }
+          } catch (error) {
+            console.warn('session-tree: refreshing sessions after delete failed', error)
+          }
           if (deleted.size === 0) return false
           let current
           try {

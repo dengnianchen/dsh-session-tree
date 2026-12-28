@@ -13,7 +13,7 @@
 - **删除语义**：删除主会话时仍会连同其子代理和侧会话一起删除；子代理会话也可以单独删除（连同它自己的子代理子树），不再要求先删主会话；普通分叉保留。批量勾选父子会话时只删除一次，按钮上显示实际删除总数。
 - **父子联动勾选**：勾选主会话时会一并勾选它当前可见的子会话，并把子会话的勾选框禁用，表示这些子会话包含在主会话操作中；取消勾选主会话会一并取消由它带出的子会话。之前单独勾选过的子会话不会因取消父会话而丢失。
 - **无会话子代理过滤**：父会话日志里的 `subagent/catalog` 不会被改写，但客户端列表会隐藏“目录仍引用、对应 Session 已不存在”的本地子代理条目，避免留下点击即报 `subagent/not-found` 的幽灵条目；真实子代理与 `external` 任务保留。
-- **侧栏删除入口**：每个会话的 **…** 菜单新增带垃圾桶图标的 **删除会话**，与主面板共用同一个确认弹层。删除当前打开的会话后会自动清空主视图，不会停留在“会话不可用”。
+- **侧栏删除入口**：每个会话的 **…** 菜单新增带垃圾桶图标的红色 **删除会话**，并固定在菜单最后一项；与主面板共用同一个确认弹层。删除当前打开的会话后会自动清空主视图，不会停留在“会话不可用”。
 
 界面沿用 DSH 主题变量，支持浅色 / 深色；可见文案提供中文与英文。
 
@@ -22,13 +22,13 @@
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.3
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.4
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.3
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.4
 ```
 
 本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。

@@ -1764,7 +1764,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.contextMenus.register({
           id: 'sessionTree.delete',
           target: 'session',
-          order: 700,
+          order: 10000,
           observe: () => [ctx.locale],
           resolve: (target) => {
             const sessionId = typeof target?.sessionId === 'string' ? target.sessionId : ''
@@ -1775,6 +1775,8 @@ window.__ModuleLoader__.load({
               id: 'delete',
               label: t('menuDelete'),
               icon: { key: TRASH_ICON_KEY },
+              danger: true,
+              afterContent: true,
               separatorBefore: true,
               run: () => {
                 openConfirm({

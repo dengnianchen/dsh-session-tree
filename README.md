@@ -10,7 +10,8 @@
   - 归档（调用 DSH 原生归档；有运行中工作的会话会被拒绝并显示原因）；
   - 还原（移除归档标记）；
   - 永久删除（删除前确认）。
-- **删除语义与 DSH 原生一致**：主会话会连同其子代理和侧会话一起删除；普通分叉保留。批量勾选父子会话时只删除一次，按钮上显示实际删除总数。
+- **删除语义**：删除主会话时仍会连同其子代理和侧会话一起删除；子代理会话也可以单独删除（连同它自己的子代理子树），不再要求先删主会话；普通分叉保留。批量勾选父子会话时只删除一次，按钮上显示实际删除总数。
+- **无会话子代理过滤**：父会话日志里的 `subagent/catalog` 不会被改写，但客户端列表会隐藏“目录仍引用、对应 Session 已不存在”的本地子代理条目，避免留下点击即报 `subagent/not-found` 的幽灵条目；真实子代理与 `external` 任务保留。
 - **侧栏删除入口**：每个会话的 **…** 菜单新增带垃圾桶图标的 **删除会话**，与主面板共用同一个确认弹层。删除当前打开的会话后会自动清空主视图，不会停留在“会话不可用”。
 
 界面沿用 DSH 主题变量，支持浅色 / 深色；可见文案提供中文与英文。
@@ -20,13 +21,13 @@
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.1
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.2
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.1
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.2
 ```
 
 本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。
@@ -39,7 +40,7 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree
 2. 用顶部三个筛选器选择工作区、归档状态和时间；选择“自定义”后可填起止日期。
 3. 点击会话标题打开普通会话；归档的会话需先还原。
 4. 行尾按钮执行单项操作；勾选多行后，使用批量栏执行归档、还原或删除。
-5. 主会话删除时，其子代理/侧会话一并删除；已选中的子节点不会重复删除。批量删除按钮上的数量是实际删除数（含子会话）。
+5. 主会话删除时，其子代理/侧会话一并删除；也可以单独勾选某个子代理或侧会话删除。已选中的父子会话不会重复删除，批量删除按钮上的数量是实际删除数（含子会话）。
 
 ### 侧栏菜单
 
@@ -48,8 +49,10 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree
 ## 实现说明
 
 - Host 端通过 `sessionQuery.listSessions()` 和 `sessionProjections` 读取标题、归档状态与最近活动时间，不打开冷会话日志正文，也不会恢复 Agent。
-- 归档、还原与删除调用 `workspaceRegistry` 的原生接口。
+- 归档与还原调用 `workspaceRegistry` 的原生接口；常规删除也优先调用原生 `deleteSession`。
 - DSH 0.4.0-rc.1 中，被当前宿主持有写入句柄的会话会被原生删除拒绝。本插件在原生删除报告所有权冲突时，会先取消并释放本进程内的 Agent / Session 注册，再重试原生删除；不会改写或手工删除会话文件。其他进程仍占用或后端不支持删除时，界面会显示明确失败原因。
+- DSH 原生 `deleteSession` 不允许在父会话仍存在时单独删除子代理。本插件对这类请求使用持久化层的 `reserveDeletion().delete()` 删除其整棵子树，再调用注册表自身的清理与通知流程移除归档/置顶/工作区记录并广播删除事件；不手工逐文件删除，也不改写父会话日志。
+- 删除子代理后，父会话的 `subagent/catalog` 事件仍保留在日志中。客户端会话列表在显示前过滤掉没有真实 Session 摘要的本地子代理目录项（`updatedAt` 为 0 的合成占位行）；`external` 目录项不受影响。
 - 删除完成后，若删掉的是当前会话，会调用工作区导航清空当前选择。
 
 ## 开发

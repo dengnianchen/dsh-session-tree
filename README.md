@@ -5,6 +5,7 @@
 ## 功能
 
 - **主面板**：左侧栏 **会话管理** 打开，按工作区、归档状态、最近活动时间筛选会话。
+- **长标题展示**：当 DSH 保存的标题只是首条用户消息的截断前缀（fallback 标题）时，列表会从首条用户消息扩展展示更长的标题，标题可用满整列剩余宽度；模型生成或用户重命名的标题不做改写。
 - **工作区标题栏入口**：左侧栏 **工作区** 标题行的搜索 / 视图选项 / 添加工作区图标旁新增一个会话管理图标按钮，点击直接打开主面板；原左侧栏 **会话管理** 入口保留。
 - **会话树**：子代理与侧会话挂在所属会话下面，可折叠/展开；普通分叉与 rewind 子会话不会误挂成子节点。
 - **单项 / 批量操作**：
@@ -23,13 +24,13 @@
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.6
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.7
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.6
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.7
 ```
 
 本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。
@@ -52,6 +53,7 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree
 ## 实现说明
 
 - Host 端通过 `sessionQuery.listSessions()` 和 `sessionProjections` 读取标题、归档状态与最近活动时间，不打开冷会话日志正文，也不会恢复 Agent。
+- 标题扩展只读取宿主侧的 `titleInput` 投影（实时 Session 或投影缓存中的首条用户消息）；存储标题必须是首条消息的严格前缀才会显示更长的文本，否则保持 DSH 原样标题。
 - 归档与还原调用 `workspaceRegistry` 的原生接口；常规删除也优先调用原生 `deleteSession`。
 - DSH 0.4.0-rc.1 中，被当前宿主持有写入句柄的会话会被原生删除拒绝。本插件在原生删除报告所有权冲突时，会先取消并释放本进程内的 Agent / Session 注册，再重试原生删除；不会改写或手工删除会话文件。其他进程仍占用或后端不支持删除时，界面会显示明确失败原因。
 - DSH 原生 `deleteSession` 不允许在父会话仍存在时单独删除子代理。本插件对这类请求使用持久化层的 `reserveDeletion().delete()` 删除其整棵子树，再调用注册表自身的清理与通知流程移除归档/置顶/工作区记录并广播删除事件；不手工逐文件删除，也不改写父会话日志。

@@ -1591,8 +1591,8 @@ window.__ModuleLoader__.load({
 .st-expander{cursor:pointer}
 .st-expander:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .st-session-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
-.st-session-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px 6px;min-width:0}
-.st-session-title{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;font-weight:560;color:var(--dsw-alias-label-primary)}
+.st-session-title-row{display:flex;align-items:center;flex-wrap:nowrap;gap:5px 6px;min-width:0}
+.st-session-title{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;font-weight:560;color:var(--dsw-alias-label-primary)}
 .st-session-title-open{cursor:pointer}
 .st-session-title-open:hover{color:var(--dsw-alias-brand-primary,#4f9bd6);text-decoration:underline;text-underline-offset:2px}
 .st-row-archived .st-session-title{color:var(--dsw-alias-label-secondary)}

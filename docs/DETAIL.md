@@ -4,6 +4,8 @@ The **Session manager** entry in the left sidebar opens a main panel. It reads e
 
 The **Workspaces** header row also has a session-manager icon button beside search, view options and Add workspace; it opens the same main panel directly.
 
+When DSH's stored title is only a truncated prefix of the first user message (a fallback title), the panel extends it from that message and uses the full remaining column width; generated and user-renamed titles stay unchanged.
+
 ## Actions
 
 - **Archive** uses DSH's native archive operation. Sessions with running work are refused and the reason is shown.

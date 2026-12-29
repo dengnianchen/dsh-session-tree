@@ -171,6 +171,10 @@ async function listSessions(ctx) {
     const metadata = values?.sessionListMetadata
     const lastPromptAt = typeof metadata?.lastPromptAt === 'number' ? metadata.lastPromptAt : 0
     const createdAt = typeof header.createdAt === 'number' ? header.createdAt : 0
+    const storedTitle = typeof values?.title === 'string' ? values.title : ''
+    const title = storedTitle === ''
+      ? ''
+      : extendTitleFromFirstPrompt(storedTitle, firstPromptText(ctx, liveSession, header))
     let running = false
     if (liveSession !== undefined) {
       try {
@@ -181,7 +185,7 @@ async function listSessions(ctx) {
     }
     sessions.push({
       id,
-      title: typeof values?.title === 'string' ? values.title : '',
+      title,
       workspaceId: workspaceOfSession.get(id) ?? null,
       createdAt,
       updatedAt: Math.max(createdAt, lastPromptAt),
@@ -200,6 +204,61 @@ async function listSessions(ctx) {
       || left.id.localeCompare(right.id)
   })
   return { workspaces, sessions }
+}
+
+/**
+ * Read the first eligible user prompt for display-title extension.
+ *
+ * The DSH title fallback is deliberately capped at a few words, so imported
+ * or subagent Sessions often show a title that is only the beginning of the
+ * first prompt. The full first prompt survives in the host-only `titleInput`
+ * projection. Reading it from the live state or projection cache avoids
+ * opening cold logs. Missing or unreadable state simply keeps the stored title.
+ * @param {object} ctx - Host plugin context.
+ * @param {object | undefined} liveSession - live Session instance when attached.
+ * @param {object} header - immutable Session header.
+ * @returns {string | undefined} first user message text.
+ */
+function firstPromptText(ctx, liveSession, header) {
+  try {
+    const liveData = liveSession?.data
+    if (liveData !== undefined && typeof liveData.getState === 'function') {
+      const entry = liveData.getState('titleInput')
+      const text = entry?.value?.first?.text
+      if (typeof text === 'string') return text
+    }
+    const sessionData = ctx.get('sessionData')
+    if (liveData !== undefined && typeof sessionData?.getState === 'function') {
+      const entry = sessionData.getState(liveData, 'titleInput')
+      const text = entry?.value?.first?.text
+      if (typeof text === 'string') return text
+    }
+    if (typeof sessionData?.getStatesFromCache === 'function') {
+      const snapshot = sessionData.getStatesFromCache(header, ['titleInput'])
+      const text = snapshot?.states?.titleInput?.first?.text
+      if (typeof text === 'string') return text
+    }
+  } catch (error) {
+    ctx.logger?.warn?.(`session-tree: first prompt for "${String(header.id)}" failed: ${String(error)}`)
+  }
+  return undefined
+}
+
+/**
+ * Extend only fallback-style titles: the stored title is a strict prefix of
+ * the first user prompt after whitespace normalization. User-renamed and
+ * provider-generated titles that are not such prefixes stay untouched.
+ * @param {string} title - stored DSH title.
+ * @param {string | undefined} firstText - first eligible user prompt.
+ * @returns {string} a longer display title, or the original title.
+ */
+export function extendTitleFromFirstPrompt(title, firstText) {
+  if (typeof title !== 'string' || typeof firstText !== 'string') return title
+  const base = title.trim()
+  if (base === '') return title
+  const normalized = firstText.replace(/\s+/g, ' ').trim()
+  if (normalized.length <= base.length || !normalized.startsWith(base)) return title
+  return [...normalized].slice(0, 160).join('')
 }
 
 /**

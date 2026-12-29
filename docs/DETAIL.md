@@ -9,7 +9,7 @@ The **Workspaces** header row also has a session-manager icon button beside sear
 - **Archive** uses DSH's native archive operation. Sessions with running work are refused and the reason is shown.
 - **Restore** removes a session's archive mark.
 - **Delete** is permanent. Deleting a parent also removes its subagent and side-conversation children; a subagent can also be deleted on its own together with its own subagent subtree; ordinary forks remain. A confirmation is required.
-- Select multiple rows for batch actions. Checking a parent also checks its currently visible children and disables their checkboxes to show they are included with the parent; unchecking the parent clears those inherited selections while keeping children the user selected separately. A selected parent and its selected children are deleted only once.
+- Select multiple rows for batch actions. Checking a parent also checks all its currently visible children, which remain independently toggleable; unchecking the parent clears them. Unchecking any child clears its ancestor checkboxes while leaving sibling selections unchanged. A selected parent and its selected children are deleted only once.
 - After a subagent is deleted, client lists hide local catalog entries whose Session no longer exists; `external` tasks stay. The parent's durable catalog events are not rewritten.
 
 **Delete session** in each left-sidebar session's **…** menu uses the same deletion logic and confirmation dialog.

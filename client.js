@@ -596,6 +596,17 @@ window.__ModuleLoader__.load({
       h('rect', { x: 13, y: 16.5, width: 6.5, height: 5.5, rx: 1.6, stroke: 'currentColor', strokeWidth: 1.7 }))
     }
 
+    function WorkspaceHeaderAction({ t, onOpen }) {
+      const label = t('panelLabel')
+      return h('button', {
+        type: 'button',
+        className: 'st-workspace-header-action',
+        'aria-label': label,
+        title: label,
+        onClick: onOpen,
+      }, h(PanelIcon, { size: 16 }))
+    }
+
     function ChevronIcon({ expanded }) {
       return h('svg', {
         width: 14,
@@ -1668,6 +1679,14 @@ window.__ModuleLoader__.load({
             console.warn('session-tree: opening session failed', error)
           }
         }
+        const openPanel = () => {
+          try {
+            const layout = ctx.get('layout')
+            if (typeof layout?.selectPanel === 'function') layout.selectPanel(PANEL_ID)
+          } catch (error) {
+            console.warn('session-tree: opening panel failed', error)
+          }
+        }
 
         const openConfirm = (request) => {
           store.set(current => ({ ...current, confirm: request }))
@@ -1740,6 +1759,14 @@ window.__ModuleLoader__.load({
           order: 42,
           label: () => t('panelLabel'),
         }, (owner) => h(PanelIcon, { size: owner?.size ?? 16 }))), 'session-tree: sidebar entry')
+
+        // Compact entry in the "Workspaces" header row, beside search, view
+        // options and Add workspace.
+        ctx.effect(() => ctx.slots.inject('sidebar.workspaces.header.action', () => ctx.slots.register({
+          name: 'sidebar.workspaces.header.action',
+          id: 'session-tree.open',
+          order: 100,
+        }, () => h(WorkspaceHeaderAction, { t, onOpen: openPanel }))), 'session-tree: workspace header entry')
 
         ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',

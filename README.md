@@ -5,6 +5,7 @@
 ## 功能
 
 - **主面板**：左侧栏 **会话管理** 打开，按工作区、归档状态、最近活动时间筛选会话。
+- **工作区标题栏入口**：左侧栏 **工作区** 标题行的搜索 / 视图选项 / 添加工作区图标旁新增一个会话管理图标按钮，点击直接打开主面板；原左侧栏 **会话管理** 入口保留。
 - **会话树**：子代理与侧会话挂在所属会话下面，可折叠/展开；普通分叉与 rewind 子会话不会误挂成子节点。
 - **单项 / 批量操作**：
   - 归档（调用 DSH 原生归档；有运行中工作的会话会被拒绝并显示原因）；
@@ -22,13 +23,13 @@
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.4
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.5
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.4
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.5
 ```
 
 本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。

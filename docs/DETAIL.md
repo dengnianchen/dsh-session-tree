@@ -2,6 +2,8 @@
 
 The **Session manager** entry in the left sidebar opens a main panel. It reads every session known to DSH, filters them by workspace, archive state and last activity time, and renders subagent and side-conversation children beneath their parent session.
 
+The **Workspaces** header row also has a session-manager icon button beside search, view options and Add workspace; it opens the same main panel directly.
+
 ## Actions
 
 - **Archive** uses DSH's native archive operation. Sessions with running work are refused and the reason is shown.

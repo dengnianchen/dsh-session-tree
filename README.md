@@ -1,10 +1,12 @@
 # 会话管理 · @dyapple/dsh-session-tree
 
-给 DeepSeek Harness（DSH）增加一个会话管理主面板，并在左侧每个会话的 **…** 菜单里加入 **删除会话**。
+给 DeepSeek Harness（DSH）增加会话管理主面板和侧栏会话模型徽标：主面板按工作区、归档状态、时间筛选会话并以树状展示，左侧每个会话的 **…** 菜单里加入 **删除会话**，侧栏每个会话标题前显示所选 provider / model 的品牌图标，并支持按提供方或模型自定义图标与颜色。
 
 ## 功能
 
 - **主面板**：左侧栏 **会话管理** 打开，按工作区、归档状态、最近活动时间筛选会话。
+- **侧栏模型徽标**：左侧每个会话标题前显示 provider / model 品牌图标；当前打开的会话跟随输入框模型选择，其他会话使用官方 `modelSelection` 投影，冷历史回退到最近一次真实请求的 `provider` 投影。同一品牌显示单图标，聚合网关（如 OpenCode、Trae、Magpie）显示主图加右下角模型厂商，Magpie 还会在左下角显示中转平台；未选择模型或模型不可用时显示中性灰色 `?`。悬停显示精确的 `provider · model`。
+- **自定义图标与颜色**：打开 **插件 → 会话管理 → 设置**，按提供方 / 模型通配符（`*`、`?`）配置规则，可切换内置品牌图标、上传并清洗自定义 SVG（≤32 KB）、指定十六进制着色或保留原色。规则自上而下匹配，先命中先用；修改立即生效并保存在当前浏览器（`dsh-sidebar-provider-icon:appearance:v1`），同源其他标签页自动同步。
 - **固定高度布局**：主面板页面本身不滚动；顶部标题、筛选和批量操作区固定不动，只有会话树列表区域独立滚动，表头在列表内吸顶。
 - **长标题展示**：当 DSH 保存的标题只是首条用户消息的截断前缀（fallback 标题）时，列表会从首条用户消息扩展展示更长的标题，标题可用满整列剩余宽度；模型生成或用户重命名的标题不做改写。
 - **工作区标题栏入口**：左侧栏 **工作区** 标题行的搜索 / 视图选项 / 添加工作区图标旁新增一个会话管理图标按钮，点击直接打开主面板；原左侧栏 **会话管理** 入口保留。
@@ -18,23 +20,25 @@
 - **无会话子代理过滤**：父会话日志里的 `subagent/catalog` 不会被改写，但客户端列表会隐藏“目录仍引用、对应 Session 已不存在”的本地子代理条目，避免留下点击即报 `subagent/not-found` 的幽灵条目；真实子代理与 `external` 任务保留。
 - **侧栏删除入口**：每个会话的 **…** 菜单新增带垃圾桶图标的红色 **删除会话**，并固定在菜单最后一项；与主面板共用同一个确认弹层。删除当前打开的会话后会自动清空主视图，不会停留在“会话不可用”。
 
-界面沿用 DSH 主题变量，支持浅色 / 深色；可见文案提供中文与英文。
+侧栏徽标逻辑与内置品牌 SVG 合并自 `dsh-sidebar-session-provider-icon`（MIT，第三方声明见 `THIRD-PARTY-NOTICES.md`）。界面沿用 DSH 主题变量，支持浅色 / 深色；可见文案提供中文与英文。
 
 ## 安装
 
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.8
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.9
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.8
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.9
 ```
 
-本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。
+如果之前单独安装过 `dsh-sidebar-session-provider-icon`，请先卸载它：两个包都注册同一个 `provider` 投影键，且都会在侧栏维护同一类徽标。本插件在检测到已有 `provider` 注册时会跳过自己的注册以避免启动失败，但单独安装版卸载后建议重启一次 DSH，让本插件重新注册该投影。
+
+本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20（依赖 `zod`，安装时自动拉取），使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。
 
 ## 使用
 
@@ -51,9 +55,19 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree
 
 在左侧某个会话的 **…** 菜单里点击 **删除会话**，确认后永久删除。若删除的是当前会话，主视图会回到新会话入口。
 
+### 侧栏模型徽标与设置
+
+1. 侧栏每个会话行标题前的 14×14 徽标显示该会话所用的 provider / model 品牌；悬停可看精确的 `provider · model`。
+2. 打开 **插件 → 会话管理 → 设置**，点击 **新增规则**，填写提供方、模型（可填路由 ID 或模型选择器里显示的名称，支持 `*` / `?` 通配，留空匹配任意），选择自动 / 内置品牌 / 自定义 SVG 图标，并可选设置着色或保留原色。
+3. 规则按顺序匹配，可用 **上移 / 下移** 调整；修改会立即反映到侧栏徽标。
+4. 上传的 SVG 会在浏览器内解析并清洗，脚本、事件属性、内嵌 HTML 和外部引用会被移除；规则保存在当前浏览器的 `localStorage`，不会跨设备同步，也不会随插件升级丢失。
+
 ## 实现说明
 
 - Host 端通过 `sessionQuery.listSessions()` 和 `sessionProjections` 读取标题、归档状态与最近活动时间，不打开冷会话日志正文，也不会恢复 Agent。
+- Host 端注册 `provider` session projection，折叠 `request/header` 事件得到最近一次真实请求的 provider / model，作为冷历史侧栏徽标的回退数据；投影缓存可持久化，重启不丢。
+- 客户端侧栏徽标优先读取当前打开会话的 `ctx.modelDirectories` 选择器 store（可核验时），其次读取官方 `modelSelection.next`，最后读取 `provider` 投影；DOM 通过 `data-row-key="session:<id>"` 精确定位会话行，只插入独立徽标元素，不移动或替换官方状态点、时间与菜单。
+- 徽标品牌与图标规则随 `client.js` 内嵌的固定版本 SVG 渲染，运行时不下载资源；自定义 SVG 仅在浏览器本地清洗并保存。
 - 标题扩展只读取宿主侧的 `titleInput` 投影（实时 Session 或投影缓存中的首条用户消息）；存储标题必须是首条消息的严格前缀才会显示更长的文本，否则保持 DSH 原样标题。
 - 归档与还原调用 `workspaceRegistry` 的原生接口；常规删除也优先调用原生 `deleteSession`。
 - DSH 0.4.0-rc.1 中，被当前宿主持有写入句柄的会话会被原生删除拒绝。本插件在原生删除报告所有权冲突时，会先取消并释放本进程内的 Agent / Session 注册，再重试原生删除；不会改写或手工删除会话文件。其他进程仍占用或后端不支持删除时，界面会显示明确失败原因。
@@ -67,8 +81,10 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 路由 `/dsh-session-tree/list`、`/dsh-session-tree/action` |
-| `client.js` | 左侧栏入口、主面板、删除确认弹层、会话“…”菜单贡献 |
+| `index.js` | Host 路由 `/dsh-session-tree/list`、`/dsh-session-tree/action`，以及 `provider` 投影注册 |
+| `client.js` | 左侧栏入口、主面板、删除确认弹层、会话“…”菜单贡献，以及合并后的侧栏 provider/model 徽标与设置页 |
+| `assets/provider-icons/` | 随包品牌 SVG 源文件及来源 / 校验值说明 |
+| `THIRD-PARTY-NOTICES.md` | 合并代码与品牌 SVG 的第三方许可声明 |
 | `cordis.patch.yml` | profile 行 |
 | `locale/*.json` | 插件页标题与描述 |
 

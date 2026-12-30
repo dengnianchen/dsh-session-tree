@@ -5,6 +5,7 @@
 ## 功能
 
 - **主面板**：左侧栏 **会话管理** 打开，按工作区、归档状态、最近活动时间筛选会话。
+- **固定高度布局**：主面板页面本身不滚动；顶部标题、筛选和批量操作区固定不动，只有会话树列表区域独立滚动，表头在列表内吸顶。
 - **长标题展示**：当 DSH 保存的标题只是首条用户消息的截断前缀（fallback 标题）时，列表会从首条用户消息扩展展示更长的标题，标题可用满整列剩余宽度；模型生成或用户重命名的标题不做改写。
 - **工作区标题栏入口**：左侧栏 **工作区** 标题行的搜索 / 视图选项 / 添加工作区图标旁新增一个会话管理图标按钮，点击直接打开主面板；原左侧栏 **会话管理** 入口保留。
 - **会话树**：子代理与侧会话挂在所属会话下面，可折叠/展开；普通分叉与 rewind 子会话不会误挂成子节点。
@@ -24,13 +25,13 @@
 在 DSH 的插件页添加：
 
 ```text
-github:dengnianchen/dsh-session-tree#v0.1.0-alpha.7
+github:dengnianchen/dsh-session-tree#v0.1.0-alpha.8
 ```
 
 或者让 Agent 安装同一个规格：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.7
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-session-tree#v0.1.0-alpha.8
 ```
 
 本版本已在 DSH `0.4.0-rc.1` 上验证；需要 Node ≥ 20，使用支持删除的会话持久化后端（默认 JSONL 后端支持，SQLite 不支持）。

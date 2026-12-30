@@ -6,6 +6,8 @@ The **Workspaces** header row also has a session-manager icon button beside sear
 
 When DSH's stored title is only a truncated prefix of the first user message (a fallback title), the panel extends it from that message and uses the full remaining column width; generated and user-renamed titles stay unchanged.
 
+The main panel has a fixed viewport height: the page itself does not scroll, the header, filters and batch bar stay fixed, and only the session-tree list scrolls internally with its column header sticky at the top.
+
 ## Actions
 
 - **Archive** uses DSH's native archive operation. Sessions with running work are refused and the reason is shown.

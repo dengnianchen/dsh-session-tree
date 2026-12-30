@@ -12,6 +12,8 @@
  * its subagent and side-conversation descendants with it.
  */
 
+import { z } from 'zod'
+
 const ROUTE_PREFIX = '/dsh-session-tree'
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const MAX_BODY_BYTES = 64 * 1024
@@ -608,7 +610,7 @@ async function runAction(ctx, action, ids, options) {
  * Register this plugin's Host routes.
  * @param {object} ctx - Host plugin context.
  */
-export function apply(ctx) {
+export async function apply(ctx) {
   const handle = async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://dsh.invalid')
     const action = url.pathname.slice(ROUTE_PREFIX.length).replace(/^\/+|\/+$/g, '')
@@ -675,6 +677,72 @@ export function apply(ctx) {
       })
     },
   }), 'session-tree: http routes')
+
+  // Sidebar provider icons need the route identity of a session's last real
+  // request for cold histories whose client-side model selection is not
+  // available. Merged from dsh-sidebar-session-provider-icon: this registers
+  // the same `provider` projection key that plugin used, so persisted cache
+  // entries and wire consumers keep working unchanged.
+  await registerProviderProjection(ctx)
 }
 
-export const inject = ['webServer', 'workspaceRegistry']
+// ── provider projection (merged from dsh-sidebar-session-provider-icon) ─────
+
+const providerSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+}).strict().nullable()
+
+const providerStateSchema = z.object({
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+}).strict()
+
+const providerProjectionInitialState = { provider: null, model: null }
+
+function applyProviderEvent(state, event) {
+  if (event.type !== 'request/header') return state
+  const config = event.data.header.config
+  return { provider: config.provider, model: config.model }
+}
+
+function viewProviderProjection(state) {
+  return state.provider === null || state.model === null
+    ? null
+    : { provider: state.provider, model: state.model }
+}
+
+export const providerProjectionDefinition = {
+  key: 'provider',
+  stateSchema: providerStateSchema,
+  init: () => providerProjectionInitialState,
+  apply: applyProviderEvent,
+  wire: {
+    viewSchema: providerSchema,
+    view: viewProviderProjection,
+  },
+  stateVersion: 1,
+}
+
+/**
+ * Register the `provider` session projection. If another enabled plugin already
+ * owns the key (for example the former standalone provider-icon plugin during
+ * migration), keep using that registration instead of failing plugin start.
+ * @param {object} ctx - Host plugin context.
+ */
+async function registerProviderProjection(ctx) {
+  const registry = ctx.sessionProjections
+  if (!registry || typeof registry.register !== 'function') {
+    ctx.logger?.warn?.('session-tree: sessionProjections is unavailable; sidebar model icons fall back to client-side selection')
+    return
+  }
+  try {
+    const keys = typeof registry.summaryKeys === 'function' ? registry.summaryKeys() : undefined
+    if (keys !== undefined && typeof keys.has === 'function' && keys.has('provider')) return
+    await registry.register(providerProjectionDefinition)
+  } catch (error) {
+    ctx.logger?.warn?.(`session-tree: provider projection registration failed: ${String(error?.message ?? error)}`)
+  }
+}
+
+export const inject = ['webServer', 'workspaceRegistry', 'sessionProjections']

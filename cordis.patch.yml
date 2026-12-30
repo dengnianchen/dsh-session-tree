@@ -3,8 +3,9 @@
 # One loader row. The browser half is picked up through the package's
 # `dsh.client` declaration, exactly like the shipped ui-* packages.
 #
-# The Host half reads sessions through sessionQuery/sessionProjections and
-# mutates them through DSH's native workspaceRegistry archive/delete APIs.
+# The Host half reads sessions through sessionQuery/sessionProjections, registers
+# the `provider` projection for sidebar model icons, and mutates sessions through
+# DSH's native workspaceRegistry archive/delete APIs.
 - insert:
     - id: session-tree
       name: '@dyapple/dsh-session-tree'

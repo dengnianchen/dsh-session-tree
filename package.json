@@ -1,7 +1,7 @@
 {
   "name": "@dyapple/dsh-session-tree",
-  "version": "0.1.0-alpha.8",
-  "description": "会话管理：主面板按工作区、归档状态与时间筛选会话，以树状展示会话和其子代理/侧会话，支持单项与批量归档、还原、永久删除（子代理也可单独删除）；页面固定高度、仅会话列表滚动，被截断的 fallback 标题会按首条用户消息扩展展示，左侧会话“…”菜单新增删除入口，工作区标题栏也提供打开主面板的图标入口，并隐藏已无真实会话的子代理幽灵条目。",
+  "version": "0.1.0-alpha.9",
+  "description": "会话管理：主面板按工作区、归档状态与时间筛选会话，以树状展示会话和其子代理/侧会话，支持单项与批量归档、还原、永久删除（子代理也可单独删除）；侧栏会话行显示 provider/model 品牌徽标并支持按提供方/模型自定义图标与颜色；页面固定高度、仅会话列表滚动，被截断的 fallback 标题会按首条用户消息扩展展示，左侧会话“…”菜单新增删除入口，工作区标题栏也提供打开主面板的图标入口，并隐藏已无真实会话的子代理幽灵条目。",
   "type": "module",
   "main": "index.js",
   "icon": "./icon.svg",
@@ -18,6 +18,8 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "THIRD-PARTY-NOTICES.md",
+    "assets",
     "docs",
     "LICENSE",
     "README.md"
@@ -27,6 +29,9 @@
   },
   "scripts": {
     "check": "node --check index.js && node --check client.js && node -e \"import('./index.js')\""
+  },
+  "dependencies": {
+    "zod": "4.6.6"
   },
   "keywords": [
     "dsh",
@@ -58,8 +63,11 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-ui-context-menu"
